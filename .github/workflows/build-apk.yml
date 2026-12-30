@@ -40,36 +40,57 @@ jobs:
             cp www/icon-512.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
           done
 
-      - name: Register OAuth deep-link scheme in AndroidManifest.xml
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
+  - name: Register OAuth deep-link scheme in AndroidManifest.xml
+    run: |
+      python3 - <<'PY'
+      from pathlib import Path
+      import xml.etree.ElementTree as ET
 
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          xml = manifest.read_text(encoding="utf-8")
+      manifest = Path("android/app/src/main/AndroidManifest.xml")
+      raw = manifest.read_text(encoding="utf-8")
+      ANDROID_NS = "http://schemas.android.com/apk/res/android"
+      ET.register_namespace("android", ANDROID_NS)
 
-          intent_filter = (
-              '        <intent-filter>\n'
-              '          <action android:name="android.intent.action.VIEW" />\n'
-              '          <category android:name="android.intent.category.DEFAULT" />\n'
-              '          <category android:name="android.intent.BROWSABLE" />\n'
-              '          <data android:scheme="com.nexusflow.taskmanager" android:host="oauth" />\n'
-              '        </intent-filter>'
+      root = ET.fromstring(raw)
+      target = None
+      for act in root.findall(".//activity"):
+          name = act.attrib.get(f"{{{ANDROID_NS}}}name", "")
+          has_main = any(
+              actn.attrib.get(f"{{{ANDROID_NS}}}name") == "android.intent.action.MAIN"
+              for filt in act.findall("intent-filter")
+              for actn in filt.findall("action")
           )
+          if has_main or name.endswith("MainActivity"):
+              target = act
+              break
 
-          if 'android:scheme="com.nexusflow.taskmanager"' not in xml:
-              marker = "</activity>"
-              idx = xml.find(marker)
-              if idx == -1:
-                  raise SystemExit("Could not find </activity> in AndroidManifest.xml")
-              xml = xml[:idx] + intent_filter + "\n\n      " + xml[idx:]
-              manifest.write_text(xml, encoding="utf-8")
-              print("Injected OAuth intent-filter into AndroidManifest.xml")
-          else:
-              print("OAuth intent-filter already present")
-          PY
+      if target is None:
+          raise SystemExit("Could not find MainActivity in AndroidManifest.xml")
 
-      - name: Build Debug APK
+      target.set(f"{{{ANDROID_NS}}}launchMode", "singleTask")
+      already = any(
+          data.attrib.get(f"{{{ANDROID_NS}}}scheme") == "com.nexusflow.taskmanager"
+          for filt in target.findall("intent-filter")
+          for data in filt.findall("data")
+      )
+      if not already:
+          filt = ET.SubElement(target, "intent-filter")
+          ET.SubElement(filt, "action", {f"{{{ANDROID_NS}}}name": "android.intent.action.VIEW"})
+          ET.SubElement(filt, "category", {f"{{{ANDROID_NS}}}name": "android.intent.DEFAULT"})
+          ET.SubElement(filt, "category", {f"{{{ANDROID_NS}}}name": "android.intent.BROWSABLE"})
+          ET.SubElement(filt, "data", {
+              f"{{{ANDROID_NS}}}scheme": "com.nexusflow.taskmanager",
+              f"{{{ANDROID_NS}}}host": "oauth",
+          })
+          ET.indent(root, space="  ")
+          manifest.write_text(ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n", encoding="utf-8")
+          print("Injected OAuth intent-filter into MainActivity")
+      else:
+          print("OAuth intent-filter already present on MainActivity")
+      print(ET.tostring(target, encoding="unicode"))
+      PY
+
+  - name: Build Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
