@@ -1,0 +1,16 @@
+{
+  "name": "nexusflow-mobile",
+  "version": "10.0.0",
+  "description": "NexusFlow v10 Android APK built with Capacitor & GitHub Actions",
+  "scripts": {
+    "cap:sync": "cap sync android",
+    "cap:build": "cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/android": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

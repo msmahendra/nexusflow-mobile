@@ -1,0 +1,9 @@
+{
+  "appId": "com.nexusflow.taskmanager",
+  "appName": "NexusFlow",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
