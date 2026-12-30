@@ -3717,6 +3717,11 @@
           const hash = window.location.hash || '';
           if (!hash.includes('access_token=')) return;
           const params = new URLSearchParams(hash.slice(1));
+          // If this OAuth login was initiated by the Android APK, bounce the token back via custom scheme
+          if (params.get('state') === 'nexusflow_apk' && window.location.hostname === 'msmahendra.github.io') {
+            window.location.replace('com.nexusflow.taskmanager://oauth' + hash);
+            return;
+          }
           const token = params.get('access_token');
           const expiresIn = Number(params.get('expires_in')) || 3500;
           if (token) {
@@ -3728,6 +3733,31 @@
           }
         } catch (e) {}
       })();
+
+      // Catch deep-link OAuth return inside Android APK (com.nexusflow.taskmanager://oauth#access_token=...)
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+        window.Capacitor.Plugins.App.addListener('appUrlOpen', (event) => {
+          try {
+            const url = event && event.url ? String(event.url) : '';
+            const hashIdx = url.indexOf('#');
+            if (hashIdx === -1) return;
+            const hash = url.slice(hashIdx);
+            if (!hash.includes('access_token=')) return;
+            const params = new URLSearchParams(hash.slice(1));
+            const token = params.get('access_token');
+            const expiresIn = Number(params.get('expires_in') || 3600);
+            if (token) {
+              cfg.accessToken = token;
+              cfg.expiresAt = Date.now() + (expiresIn - 60) * 1000;
+              cfg.lastError = '';
+              try { localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
+              if (typeof setSyncStatus === 'function') setSyncStatus('connected', 'Connected — syncing...');
+              if (typeof syncNow === 'function') syncNow('both');
+            }
+          } catch (e) {}
+        });
+      }
+
       let pushTimer = null;
       let pollTimer = null;
       let isSyncing = false;
@@ -3840,7 +3870,10 @@
         // On HTTPS/HTTP (mobile Chrome, PWA, GitHub Pages), use direct same-tab redirect flow
         // so Android Chrome never gets stuck on a blank /gsi/transform popup tab.
         if (window.location.protocol === 'https:' || window.location.protocol === 'http:') {
-          const redirectUri = window.location.origin + window.location.pathname;
+          const isApkOrigin = window.location.hostname === 'localhost' && !!window.Capacitor;
+          const redirectUri = isApkOrigin
+            ? 'https://msmahendra.github.io/nexusflow-mobile/'
+            : (window.location.origin + window.location.pathname);
           const authUrl =
             'https://accounts.google.com/o/oauth2/v2/auth' +
             '?client_id=' + encodeURIComponent(cfg.clientId) +
@@ -3848,6 +3881,7 @@
             '&response_type=token' +
             '&scope=' + encodeURIComponent(GDRIVE_SCOPE) +
             '&include_granted_scopes=true' +
+            (isApkOrigin ? '&state=nexusflow_apk' : '') +
             '&prompt=' + (interactive ? 'consent' : 'none');
           window.location.href = authUrl;
           return true;
