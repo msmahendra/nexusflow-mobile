@@ -441,6 +441,17 @@
       .panel-surface, .card-surface { border-radius: 14px; }
     }
 
+  
+    /* High-visibility graph mode */
+    .graph-high-vis .chart-wrap-perf { height: 21rem !important; }
+    .graph-high-vis .chart-wrap-bar,
+    .graph-high-vis .chart-wrap-doughnut { height: 22rem !important; }
+    .graph-high-vis canvas { filter: contrast(1.12) saturate(1.18); }
+    /* Mobile: keep Projects board strictly on the Workspace tab */
+    @media (max-width: 1023px) {
+      #projectsPanel.mobile-hidden-panel { display: none !important; }
+    }
+
   </style>
 </head>
 <body class="min-h-screen antialiased selection:bg-violet-500/40 selection:text-white">
@@ -557,12 +568,12 @@
           </button>
         </div>
       </div>
-      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-        <button data-view="workspace" class="mobile-tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-violet-600 text-white">Workspace</button>
-        <button data-view="schedule" class="mobile-tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap subtle-btn">By Day</button>
-        <button data-view="analytics" class="mobile-tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap subtle-btn">Graphs</button>
-        <button data-view="notes" class="mobile-tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap subtle-btn">Notepad</button>
-        <button data-view="archive" class="mobile-tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap subtle-btn">Archive</button>
+      <div class="grid grid-cols-5 gap-1">
+        <button data-view="workspace" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-medium whitespace-nowrap bg-violet-600 text-white transition"><i data-lucide="layout-grid" class="w-4 h-4"></i><span>Workspace</span></button>
+        <button data-view="schedule" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-medium whitespace-nowrap subtle-btn transition"><i data-lucide="calendar-days" class="w-4 h-4"></i><span>By Day</span></button>
+        <button data-view="analytics" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-medium whitespace-nowrap subtle-btn transition"><i data-lucide="bar-chart-3" class="w-4 h-4"></i><span>Graphs</span></button>
+        <button data-view="notes" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-medium whitespace-nowrap subtle-btn transition"><i data-lucide="notebook-pen" class="w-4 h-4"></i><span>Notepad</span></button>
+        <button data-view="archive" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-medium whitespace-nowrap subtle-btn transition"><i data-lucide="archive" class="w-4 h-4"></i><span>Archive</span></button>
       </div>
     </header>
 
@@ -765,13 +776,16 @@
                 <h3 class="text-sm font-semibold text-main">Performance Graph</h3>
                 <p class="text-[11px] text-muted-theme">Planned vs. Completed vs. Actual logged hours</p>
               </div>
-              <div class="flex items-center gap-3 text-[11px] text-muted-theme flex-wrap">
+              <div class="flex items-center gap-2.5 text-[11px] text-muted-theme flex-wrap">
                 <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-violet-500"></span>Planned</span>
                 <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>Completed</span>
                 <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400"></span>Logged</span>
+                <button type="button" id="toggleGraphVisBtn" class="ml-1 px-2 py-1 rounded-lg subtle-btn text-[10px] font-medium text-main flex items-center gap-1 hover:border-violet-400 transition" title="Toggle enlarged high-visibility graphs">
+                  <i data-lucide="maximize-2" class="w-3 h-3 text-violet-400"></i><span>Boost View</span>
+                </button>
               </div>
             </div>
-            <div class="relative h-48 w-full flex-1">
+            <div class="relative h-56 w-full flex-1 chart-wrap-perf transition-all duration-200">
               <canvas id="performanceChart"></canvas>
             </div>
           </div>
@@ -818,11 +832,11 @@
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
             <div class="rounded-2xl glass-card p-4">
               <h3 class="text-sm font-semibold text-main mb-3">Part-by-Part Completion</h3>
-              <div class="relative h-60"><canvas id="partBreakdownChart"></canvas></div>
+              <div class="relative h-64 chart-wrap-bar transition-all duration-200"><canvas id="partBreakdownChart"></canvas></div>
             </div>
             <div class="rounded-2xl glass-card p-4">
               <h3 class="text-sm font-semibold text-main mb-3">Status Distribution</h3>
-              <div class="relative h-60"><canvas id="statusDoughnutChart"></canvas></div>
+              <div class="relative h-64 chart-wrap-doughnut transition-all duration-200"><canvas id="statusDoughnutChart"></canvas></div>
             </div>
           </div>
 
@@ -1295,6 +1309,8 @@
     let perfChart = null;
     let partChart = null;
     let doughnutChart = null;
+    let graphHighVis = localStorage.getItem('nexusflow_graph_high_vis') === '1';
+    if (graphHighVis) document.documentElement.classList.add('graph-high-vis');
 
     // Timer & Undo State
     let timerSeconds = 0;
@@ -1472,8 +1488,8 @@
       enterBtn?.addEventListener('click', (e) => { e.stopPropagation(); dismissLoader(); });
       window.addEventListener('keydown', onLoaderKey);
 
-      // Smooth 18-second interactive loading animation (click or press Enter/Space to skip anytime)
-      const TOTAL_MS = 18000;
+      // Smooth 7.5-second interactive loading animation (click or press Enter/Space to skip anytime)
+      const TOTAL_MS = 7500;
       const startedAt = Date.now();
       const statusSteps = [
         [0, 'Initializing workspace'],
@@ -2251,9 +2267,9 @@
         data: {
           labels,
           datasets: [
-            { label: 'Planned (hrs)', data: plannedHrs, borderColor: '#8b5cf6', backgroundColor: purpleGrad, borderWidth: 2.5, fill: true, tension: 0.4, pointRadius: 3 },
-            { label: 'Completed (hrs)', data: completedHrs, borderColor: '#10b981', borderWidth: 2.5, fill: false, tension: 0.4, pointRadius: 3 },
-            { label: 'Logged (hrs)', data: loggedHrs, borderColor: '#f59e0b', borderDash: [4, 4], borderWidth: 2, fill: false, tension: 0.4, pointRadius: 3 }
+            { label: 'Planned (hrs)', data: plannedHrs, borderColor: '#8b5cf6', backgroundColor: purpleGrad, borderWidth: graphHighVis ? 3.5 : 2.75, fill: true, tension: 0.4, pointRadius: graphHighVis ? 5 : 3.5, pointHoverRadius: 6 },
+            { label: 'Completed (hrs)', data: completedHrs, borderColor: '#10b981', borderWidth: graphHighVis ? 3.5 : 2.75, fill: false, tension: 0.4, pointRadius: graphHighVis ? 5 : 3.5, pointHoverRadius: 6 },
+            { label: 'Logged (hrs)', data: loggedHrs, borderColor: '#f59e0b', borderDash: [4, 4], borderWidth: graphHighVis ? 3 : 2.25, fill: false, tension: 0.4, pointRadius: graphHighVis ? 5 : 3.5, pointHoverRadius: 6 }
           ]
         },
         options: {
@@ -2857,7 +2873,9 @@
       const target = document.getElementById(`view-${viewName}`);
       if (target) { target.classList.remove('hidden'); if (viewName === 'notes') target.classList.add('flex'); }
       document.querySelectorAll('.nav-rail-btn').forEach(btn => { btn.classList.toggle('active-rail-btn', btn.dataset.view === viewName); btn.classList.toggle('text-muted-theme', btn.dataset.view !== viewName); });
-      document.querySelectorAll('.mobile-tab-btn').forEach(btn => { btn.className = btn.dataset.view === viewName ? 'mobile-tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap bg-violet-600 text-white' : 'mobile-tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap subtle-btn'; });
+      document.querySelectorAll('.mobile-tab-btn').forEach(btn => { btn.className = btn.dataset.view === viewName ? 'mobile-tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-medium whitespace-nowrap bg-violet-600 text-white transition' : 'mobile-tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-medium whitespace-nowrap subtle-btn transition'; });
+      const projPanel = document.getElementById('projectsPanel');
+      if (projPanel) projPanel.classList.toggle('mobile-hidden-panel', viewName !== 'workspace');
       renderAll();
     }
 
@@ -3438,6 +3456,30 @@
     applyTheme(state.theme, false);
     applyNoteFont();
     renderAll();
+
+    // Graph High-Visibility Toggle
+    document.getElementById('toggleGraphVisBtn')?.addEventListener('click', () => {
+      graphHighVis = !graphHighVis;
+      localStorage.setItem('nexusflow_graph_high_vis', graphHighVis ? '1' : '0');
+      document.documentElement.classList.toggle('graph-high-vis', graphHighVis);
+      const lbl = document.querySelector('#toggleGraphVisBtn span');
+      const ico = document.querySelector('#toggleGraphVisBtn i');
+      if (lbl) lbl.textContent = graphHighVis ? 'Normal View' : 'Boost View';
+      if (ico) ico.setAttribute('data-lucide', graphHighVis ? 'minimize-2' : 'maximize-2');
+      renderPerformanceChart();
+      if (state.activeView === 'analytics') renderAnalyticsView();
+      lucide.createIcons();
+    });
+    if (graphHighVis) {
+      const lbl = document.querySelector('#toggleGraphVisBtn span');
+      const ico = document.querySelector('#toggleGraphVisBtn i');
+      if (lbl) lbl.textContent = 'Normal View';
+      if (ico) ico.setAttribute('data-lucide', 'minimize-2');
+      lucide.createIcons();
+    }
+    // Ensure mobile initial state hides #projectsPanel if not on workspace
+    document.getElementById('projectsPanel')?.classList.toggle('mobile-hidden-panel', state.activeView !== 'workspace');
+
 
     // ---------- v8: Global First-Letter Auto-Capitalization Everywhere ----------
     document.addEventListener('input', (e) => {
