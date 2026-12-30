@@ -40,6 +40,32 @@ jobs:
             cp www/icon-512.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
           done
 
+      - name: Register OAuth deep-link scheme in AndroidManifest.xml
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text(encoding="utf-8")
+
+          intent_filter = """        <intent-filter>
+          <action android:name="android.intent.action.VIEW" />
+          <category android:name="android.intent.category.DEFAULT" />
+          <category android:name="android.intent.category.BROWSABLE" />
+          <data android:scheme="com.nexusflow.taskmanager" android:host="oauth" />
+        </intent-filter>"""
+
+          if 'android:scheme="com.nexusflow.taskmanager"' not in xml:
+              marker = "</activity>"
+              idx = xml.find(marker)
+              if idx == -1:
+                  raise SystemExit("Could not find </activity> in AndroidManifest.xml")
+              xml = xml[:idx] + intent_filter + "\n\n      " + xml[idx:]
+              manifest.write_text(xml, encoding="utf-8")
+              print("Injected OAuth intent-filter into AndroidManifest.xml")
+          else:
+              print("OAuth intent-filter already present")
+          PY
       - name: Build Debug APK
         working-directory: android
         run: |
